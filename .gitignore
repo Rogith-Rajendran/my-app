@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.env
+.attendance-pgdata/
+npm-debug.log*

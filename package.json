@@ -1,0 +1,26 @@
+{
+  "name": "student-attendance-management",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "server": "node server/index.js",
+    "db:start": "powershell -NoProfile -ExecutionPolicy Bypass -File server/database.ps1 start",
+    "db:create": "powershell -NoProfile -ExecutionPolicy Bypass -File server/database.ps1 create",
+    "db:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File server/database.ps1 stop",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "pg": "^8.13.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^5.4.14"
+  }
+}
