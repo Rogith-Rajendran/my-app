@@ -9,13 +9,21 @@
     "db:start": "powershell -NoProfile -ExecutionPolicy Bypass -File server/database.ps1 start",
     "db:create": "powershell -NoProfile -ExecutionPolicy Bypass -File server/database.ps1 create",
     "db:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File server/database.ps1 stop",
+    "db:migrate": "node server/migrate.js",
+    "admin:bootstrap": "node server/bootstrap-admin.js",
+    "test": "node --test",
+    "test:integration": "node server/tests/api-smoke.mjs",
     "build": "vite build",
     "preview": "vite preview"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "html5-qrcode": "^2.3.9",
+    "nodemailer": "^7.0.13",
     "pg": "^8.13.1",
+    "qrcode": "^1.5.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

@@ -1,0 +1,91 @@
+.auth-shell { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 15% 10%, #e9f0ff, transparent 32%), #f5f8fc; }
+.auth-card { width: min(430px, 100%); padding: 34px; display: grid; gap: 15px; border: 1px solid #e7edf5; border-radius: 16px; background: #fff; box-shadow: 0 20px 60px rgba(28, 50, 82, .09); }
+.auth-mark { margin-bottom: 5px; }
+.auth-card h1 { margin: 0; color: #1b2d48; font: 800 24px 'Manrope', sans-serif; }
+.auth-copy { margin: -6px 0 3px; color: #8290a5; font-size: 13px; }
+.auth-submit { width: 100%; justify-content: center; height: 42px; font-size: 13px; }
+.auth-submit:disabled, .primary-button:disabled { opacity: .65; cursor: wait; transform: none; }
+.app-loading { min-height: 100vh; display: grid; place-items: center; color: #66768c; font-size: 14px; }
+.header-account { display: flex; align-items: center; gap: 12px; margin-left: auto; margin-right: 14px; color: #6e7c90; font-size: 11px; }
+.header-account button, .secondary-button { min-height: 32px; padding: 0 12px; border: 1px solid #e3eaf3; border-radius: 7px; color: #4d6381; background: #fff; font-size: 10px; font-weight: 600; }
+.header-account button:hover, .secondary-button:hover { border-color: #b7c9e5; background: #f7faff; }
+.admin-actions { display: flex; gap: 8px; }
+.setup-panel, .session-start, .history-panel, .live-session-panel { margin-bottom: 22px; padding: 21px 23px; }
+.setup-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; margin-top: 18px; }
+.setup-card { display: grid; align-content: start; gap: 11px; padding: 16px; border: 1px solid #edf1f6; border-radius: 10px; background: #fbfcfe; }
+.setup-card h3, .attempts-panel h3, .student-device h2, .student-scan h2, .student-history h2 { margin: 0 0 3px; color: #263952; font: 700 14px 'Manrope', sans-serif; }
+.setup-card-wide { grid-column: 1 / -1; }
+.setup-note, .integration-note span, .student-device p, .student-scan > p, .empty-panel p { margin: 0; color: #7b899c; font-size: 11px; line-height: 1.6; }
+.setup-message { margin: 12px 0 0; color: #278157; font-size: 11px; }
+.setup-message.error { color: #bd4b4b; }
+.compact-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.field textarea { width: 100%; padding: 9px; border: 1px solid #e6ebf2; border-radius: 7px; resize: vertical; color: #32435b; font: 11px 'DM Sans', sans-serif; }
+.check-field { display: flex; align-items: center; gap: 8px; color: #65748a; font-size: 11px; }
+.check-field input, .roster-picks input { accent-color: #4778de; }
+.roster-picks { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 7px; max-height: 150px; overflow: auto; padding: 10px; border: 1px solid #e9eef5; border-radius: 8px; background: #fff; }
+.roster-picks label { color: #596980; font-size: 10px; }
+.setup-lists { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; margin-top: 16px; }
+.setup-lists > div { padding: 14px; border: 1px solid #edf1f6; border-radius: 9px; }
+.setup-lists h3 { margin: 0 0 9px; font: 700 12px 'Manrope',sans-serif; color: #354861; }
+.setup-lists p { margin: 4px 0; color: #6f7f94; font-size: 10px; }
+.start-session-form { display: grid; grid-template-columns: minmax(220px,2fr) 1fr 1fr auto; gap: 12px; align-items: end; margin-top: 18px; }
+.session-history-list { display: grid; gap: 7px; max-height: 250px; overflow-y: auto; margin-top: 13px; }
+.history-session { display: grid; grid-template-columns: 1.1fr 1.5fr 1fr; gap: 10px; align-items: center; padding: 11px 13px; border: 1px solid #edf1f6; border-radius: 8px; background: #fff; text-align: left; color: #586981; font-size: 10px; }
+.history-session strong { color: #30435e; }
+.history-session em { color: #8390a2; font-style: normal; }
+.history-session.selected { border-color: #8aabe8; background: #f5f8ff; }
+.empty-panel { padding: 28px; margin-bottom: 20px; }
+.live-session-panel { padding-bottom: 0; }
+.live-metrics { display: grid; grid-template-columns: repeat(6,1fr); gap: 8px; margin: 18px 0; }
+.live-metrics > div { display: flex; flex-direction: column; gap: 4px; padding: 13px; border: 1px solid #eef1f6; border-radius: 8px; background: #fbfcfe; }
+.live-metrics strong { color: #20344f; font: 800 20px 'Manrope',sans-serif; }
+.live-metrics span { color: #8692a4; font-size: 9px; }
+.qr-stage { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 22px; align-items: center; margin: 14px 0 21px; padding: 17px; border-radius: 11px; background: #f7f9fd; }
+.qr-stage img { display: block; width: min(100%,260px); padding: 9px; border: 1px solid #e6ebf2; border-radius: 8px; background: #fff; }
+.qr-stage p { color: #7c899c; font-size: 10px; line-height: 1.6; }
+.qr-stage h3 { margin: 0 0 8px; color: #263952; font: 700 14px 'Manrope',sans-serif; }
+.qr-stage .primary-button, .qr-stage .secondary-button { margin: 8px 8px 0 0; }
+.review-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 17px 0; padding: 14px; border: 1px solid #f1e2bc; border-radius: 8px; background: #fffaf0; color: #795e2e; font-size: 11px; }
+.review-banner p { flex-basis: 100%; margin: -5px 0 0; color: #90764b; }
+.teacher-roster { min-width: 900px; }
+.status-pill { padding: 5px 8px; border-radius: 12px; background: #f0f3f7; color: #65748a; font-size: 9px; }
+.status-pill.present { color: #23845b; background: #eaf8f1; }
+.status-pill.absent { color: #b46e36; background: #fff3e8; }
+.status-pill.review_required { color: #9b6420; background: #fff7dd; }
+.correction-form { display: flex; gap: 5px; min-width: 310px; }
+.correction-form select, .correction-form input { min-width: 0; height: 30px; padding: 0 7px; border: 1px solid #e4eaf2; border-radius: 5px; color: #52647d; font-size: 9px; }
+.correction-form input { flex: 1; }
+.attempts-panel { padding: 15px 0 16px; }
+.attempts-panel p { margin: 5px 0; color: #77869b; font-size: 10px; }
+.student-grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; }
+.student-device, .student-scan, .student-history, .presence-panel { padding: 20px; }
+.student-device h2, .student-scan h2, .student-history h2 { margin: 5px 0 9px; }
+.student-device .primary-button, .student-scan .primary-button { margin-top: 14px; }
+.scanner-container { max-width: 420px; margin-top: 15px; }
+.scanner-container video { border-radius: 8px; }
+.scanner-container button { border: 1px solid #dce5f0; border-radius: 6px; padding: 7px 10px; color: #49617e; background: #fff; }
+.verification-result { display: grid; gap: 5px; margin-top: 14px; padding: 12px; border-radius: 8px; font-size: 11px; }
+.verification-result.success { background: #eff9f3; color: #287750; }
+.verification-result.review { background: #fff8e9; color: #89621e; }
+.verification-result small { font-size: 9px; }
+.integration-note { display: grid; gap: 4px; margin-top: 16px; padding: 11px; border-radius: 8px; background: #f7f9fc; color: #61738d; font-size: 10px; }
+.student-history { grid-column: 1 / -1; }
+.student-history table { min-width: 600px; }
+.presence-panel { grid-column: 1 / -1; }
+.presence-request { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 12px; padding: 11px; border: 1px solid #f0e3c5; border-radius: 8px; color: #76633e; font-size: 11px; }
+.presence-request .primary-button { flex: 0 0 auto; }
+@media (max-width: 900px) {
+  .setup-grid { grid-template-columns: 1fr; }.setup-card-wide { grid-column: auto; }
+  .start-session-form { grid-template-columns: 1fr 1fr; }.live-metrics { grid-template-columns: repeat(3,1fr); }
+  .student-grid { grid-template-columns: 1fr; }.student-history, .presence-panel { grid-column: auto; }
+}
+@media (max-width: 600px) {
+  .header-account { margin: 0 8px 0 auto; gap: 6px; }.header-account span { display: none; }
+  .admin-actions { flex-direction: column; align-items: stretch; }
+  .setup-panel, .session-start, .history-panel, .live-session-panel { padding: 16px; }
+  .compact-fields, .setup-lists { grid-template-columns: 1fr; }.roster-picks { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .start-session-form { grid-template-columns: 1fr; }.history-session { grid-template-columns: 1fr; }
+  .live-metrics { grid-template-columns: repeat(2,1fr); }.qr-stage { grid-template-columns: 1fr; }
+  .correction-form { min-width: 270px; }.auth-card { padding: 25px; }
+  .presence-request { align-items: flex-start; flex-direction: column; }
+}

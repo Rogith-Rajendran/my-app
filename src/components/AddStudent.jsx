@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const initialForm = { name: '', registerNumber: '', department: '', year: '' };
+const initialForm = { name: '', registerNumber: '', department: '', year: '', email: '', parentEmail: '' };
 
 export default function AddStudent({ onAdd }) {
   const [form, setForm] = useState(initialForm);
@@ -19,9 +19,11 @@ export default function AddStudent({ onAdd }) {
       registerNumber: form.registerNumber.trim(),
       department: form.department.trim(),
       year: form.year,
+      email: form.email.trim() || null,
+      parentEmail: form.parentEmail.trim() || null,
     };
-    if (Object.values(student).some((value) => !value)) {
-      setError('Complete each field before adding a student.');
+    if (!student.name || !student.registerNumber || !student.department || !student.year) {
+      setError('Complete the name, register number, department, and year fields.');
       return;
     }
     try {
@@ -67,9 +69,11 @@ export default function AddStudent({ onAdd }) {
               <option value="4th Year">4th Year</option>
             </select>
           </label>
+          <label className="field"><span>Student email (optional)</span><input type="email" name="email" value={form.email} onChange={update} placeholder="student@college.edu" autoComplete="email" /></label>
+          <label className="field"><span>Parent email (optional)</span><input type="email" name="parentEmail" value={form.parentEmail} onChange={update} placeholder="parent@example.com" /></label>
         </div>
         <div className="form-footer">
-          <p className={`form-message ${error ? 'error' : ''}`} role="status">{error || 'Student details are stored on this device.'}</p>
+          <p className={`form-message ${error ? 'error' : ''}`} role="status">{error || 'Student details are stored securely in PostgreSQL.'}</p>
           <button className="primary-button" type="submit"><span aria-hidden="true">＋</span> Add student</button>
         </div>
       </form>
