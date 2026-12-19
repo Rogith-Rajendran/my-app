@@ -16,8 +16,8 @@ export default function TeacherDashboard({ user, onLogout }) {
     const [classData, sessionData] = await Promise.all([teacherApi.assignments(), teacherApi.sessions()]);
     setAssignments(classData.assignments);
     setSessions(sessionData.sessions);
-    if (!selectedAssignment && classData.assignments[0]) setSelectedAssignment(classData.assignments[0].id);
-  }, [selectedAssignment]);
+    setSelectedAssignment((current) => current || classData.assignments[0]?.id || '');
+  }, []);
 
   useEffect(() => { refreshLists().catch((e) => setError(e.message)).finally(() => setLoading(false)); }, [refreshLists]);
   useEffect(() => {
@@ -41,20 +41,32 @@ export default function TeacherDashboard({ user, onLogout }) {
   }
   async function closeSession() {
     setError('');
-    try { await teacherApi.close(sessionId); setMessage('Session closed. Review the roster before final approval.'); await refreshLists(); }
-    catch (e) { setError(e.message); }
+    try {
+      await teacherApi.close(sessionId);
+      setMessage('Session closed. Review the roster before final approval.');
+      const [fresh] = await Promise.all([teacherApi.detail(sessionId), refreshLists()]);
+      setDetail(fresh);
+    } catch (e) { setError(e.message); }
   }
   async function finalizeSession() {
     setError('');
-    try { const response = await teacherApi.finalize(sessionId); setMessage(response.message); await refreshLists(); }
-    catch (e) { setError(e.message); }
+    try {
+      const response = await teacherApi.finalize(sessionId);
+      setMessage(response.message);
+      const [fresh] = await Promise.all([teacherApi.detail(sessionId), refreshLists()]);
+      setDetail(fresh);
+    } catch (e) { setError(e.message); }
   }
   async function correctRecord(studentId, event) {
     event.preventDefault(); setError('');
-    const f = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const f = new FormData(form);
+    const reason = String(f.get('reason') ?? '').trim();
+    if (reason.length < 4) { setError('Correction reason must be at least 4 characters.'); return; }
     try {
-      await teacherApi.correct(sessionId, studentId, { status: f.get('status'), reason: f.get('reason') });
+      await teacherApi.correct(sessionId, studentId, { status: f.get('status'), reason });
       setMessage('Attendance correction saved with an audit record.');
+      form.reset();
       const fresh = await teacherApi.detail(sessionId); setDetail(fresh);
     } catch (e) { setError(e.message); }
   }
@@ -62,7 +74,9 @@ export default function TeacherDashboard({ user, onLogout }) {
     if (!detail) return;
     const headers = ['register_number','name','status','verified_at','correction_reason'];
     const csv = [headers.join(','), ...detail.records.map((r) => headers.map((h) => `"${String(r[h] ?? '').replaceAll('"','""')}"`).join(','))].join('\r\n');
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `attendance-${sessionId}.csv`; a.click(); URL.revokeObjectURL(a.href);
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = document.createElement('a'); a.href = url; a.download = `attendance-${sessionId}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   const records = detail?.records ?? [];
@@ -95,7 +109,7 @@ function TeacherSession({ detail, counts, onClose, onFinalize, onCorrect }) {
   const [qr, setQr] = useState(null);
   const [qrError, setQrError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [notifyText, setNotifyText] = useState('');
+  const [notifyInfo, setNotifyInfo] = useState(null);
   const rotate = useCallback(async () => {
     try { const next = await teacherApi.rotateQr(session.id); setQr(next); setQrError(''); }
     catch (e) { setQrError(e.message); }
@@ -104,6 +118,12 @@ function TeacherSession({ detail, counts, onClose, onFinalize, onCorrect }) {
     if (session.status !== 'ACTIVE') { setQr(null); return undefined; }
     void rotate(); const timer = setInterval(rotate, 25_000); return () => clearInterval(timer);
   }, [session.status, rotate]);
+  useEffect(() => {
+    if (session.status !== 'FINALIZED') { setNotifyInfo(null); return undefined; }
+    let active = true;
+    teacherApi.notifications(session.id).then((data) => { if (active) setNotifyInfo(data); }).catch(() => {});
+    return () => { active = false; };
+  }, [session.id, session.status]);
   async function doAction(action) { setBusy(true); try { await action(); } finally { setBusy(false); } }
 
   return <section className="panel live-session-panel">
@@ -111,8 +131,7 @@ function TeacherSession({ detail, counts, onClose, onFinalize, onCorrect }) {
     <div className="live-metrics"><div><strong>{counts.total}</strong><span>Total</span></div><div><strong>{counts.present}</strong><span>Present</span></div><div><strong>{counts.absent}</strong><span>Absent</span></div><div><strong>{counts.review}</strong><span>Needs review</span></div><div><strong>{counts.suspicious}</strong><span>Suspicious attempts</span></div><div><strong>{counts.total ? Math.round(counts.present/counts.total*100) : 0}%</strong><span>Attendance</span></div></div>
     {session.status === 'ACTIVE' && <div className="qr-stage"><div>{qr ? <img src={qr.qrCode} alt="Rotating classroom attendance QR code" /> : <p>Generating secure QR code…</p>}<p>Refreshes every 30 seconds. Expires at {qr ? new Date(qr.expiresAt).toLocaleTimeString() : '—'}</p>{qrError && <p className="form-message error">{qrError}</p>}</div><div><h3>Students must complete all configured checks</h3><p>QR + registered device + current GPS + required controller or beacon evidence.</p><button className="secondary-button" onClick={rotate}>Refresh code now</button><button className="primary-button" disabled={busy} onClick={() => doAction(onClose)}>Close session for review</button></div></div>}
     {session.status === 'REVIEW' && <div className="review-banner"><strong>Review is required before final approval.</strong><p>Resolve every “Needs review” record. Absence emails are queued only after finalization.</p><button className="primary-button" disabled={busy || counts.review > 0} onClick={() => doAction(onFinalize)}>Finalize attendance</button>{counts.review > 0 && <span>{counts.review} unresolved review record(s)</span>}</div>}
-    {session.status === 'FINALIZED' && <div className="review-banner"><strong>Attendance finalized.</strong><p>Notification status is shown below. Missing SMTP configuration leaves email queued.</p>{detail.notifications?.map((n) => <span key={n.status}>{n.status}: {n.count} </span>)}</div>}
-    {notifyText && <p role="status">{notifyText}</p>}
+    {session.status === 'FINALIZED' && <div className="review-banner"><strong>Attendance finalized.</strong><p>Notification status is shown below.{notifyInfo && !notifyInfo.smtpConfigured ? ' SMTP is not configured; emails remain queued.' : ''}</p>{detail.notifications?.map((n) => <span key={n.status}>{n.status}: {n.count} </span>)}</div>}
     <div className="table-wrap"><table className="teacher-roster"><thead><tr><th>Register number</th><th>Student</th><th>Status</th><th>Verification time</th><th>Correction / evidence</th></tr></thead><tbody>
       {detail.records.map((record) => <tr key={record.id}><td>{record.register_number}</td><td>{record.name}</td><td><span className={`status-pill ${record.status.toLowerCase()}`}>{record.status.replace('_',' ')}</span></td><td>{record.verified_at ? new Date(record.verified_at).toLocaleTimeString() : '—'}</td>
         <td>{session.status === 'REVIEW' ? <form className="correction-form" onSubmit={(event) => onCorrect(record.id, event)}><select name="status" defaultValue={record.status === 'PRESENT' ? 'PRESENT' : 'ABSENT'}><option value="PRESENT">Present</option><option value="ABSENT">Absent</option></select><input name="reason" placeholder="Correction reason" minLength="4" required /><button className="secondary-button">Save</button></form> : record.correction_reason || '—'}</td></tr>)}

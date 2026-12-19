@@ -114,8 +114,13 @@ CREATE TABLE IF NOT EXISTS qr_tokens (
 );
 CREATE INDEX IF NOT EXISTS qr_tokens_session_expiry_idx ON qr_tokens(session_id, expires_at);
 
-ALTER TABLE device_challenges ADD CONSTRAINT device_challenges_session_fk
-  FOREIGN KEY (session_id) REFERENCES attendance_sessions(id) ON DELETE CASCADE;
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'device_challenges_session_fk') THEN
+    ALTER TABLE device_challenges ADD CONSTRAINT device_challenges_session_fk
+      FOREIGN KEY (session_id) REFERENCES attendance_sessions(id) ON DELETE CASCADE;
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS attendance_records (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

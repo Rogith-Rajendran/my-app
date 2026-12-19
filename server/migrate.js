@@ -1,9 +1,8 @@
 import 'dotenv/config';
-import pg from 'pg';
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createPool } from './db.js';
 
-const { Pool } = pg;
 const migrationsDir = fileURLToPath(new URL('./migrations/', import.meta.url));
 const schemaPath = fileURLToPath(new URL('./schema.sql', import.meta.url));
 
@@ -46,7 +45,7 @@ export async function runMigrations(pool) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  const pool = createPool();
   try { await runMigrations(pool); }
   catch (error) { process.stderr.write(`Migration failed: ${error.message}\n`); process.exitCode = 1; }
   finally { await pool.end(); }

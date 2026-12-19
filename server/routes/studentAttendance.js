@@ -8,7 +8,6 @@ import { hasWifiAttestation } from '../services/wifiVerification.js';
 import { verifyBeaconAssertion } from '../services/beaconVerification.js';
 
 const router = Router();
-const attendanceMessage = (challengeId, nonce, token) => `attendance-v1|${challengeId}|${nonce}|${token}`;
 
 async function logAttempt(pool, { sessionId = null, studentId = null, userId = null, status, reason, details = {} }) {
   await pool.query(
@@ -141,11 +140,10 @@ router.post('/attendance/submit', async (req, res, next) => {
       return result(res, 'DUPLICATE', 'DUPLICATE_ATTENDANCE', 'Your attendance has already been recorded for this session.', {}, 409);
     }
 
-    const duplicateAgain = await client.query('SELECT 1 FROM attendance_records WHERE session_id=$1 AND student_id=$2', [info.session_id, req.user.studentId]);
-    const wifiOk = !info.wifi_required || await hasWifiAttestation(req.pool, nonce, req.user.studentId, info.session_id);
+    const wifiOk = !info.wifi_required || await hasWifiAttestation(client, nonce, req.user.studentId, info.session_id);
     const bluetoothOk = !info.bluetooth_required || Boolean(info.beacon_id && info.beacon_public_key && beaconAssertion?.beaconId === info.beacon_id
       && verifyBeaconAssertion(info.beacon_public_key, beaconAssertion, nonce, info.session_id, req.user.studentId));
-    const evaluation = evaluateAttendanceEvidence({ location, classroom: info, wifiOk, bluetoothOk, duplicate: duplicateAgain.rowCount > 0 });
+    const evaluation = evaluateAttendanceEvidence({ location, classroom: info, wifiOk, bluetoothOk, duplicate: false });
     const finalStatus = evaluation.status;
     const reason = evaluation.reason;
     const evidence = evaluation.checks;
@@ -204,7 +202,7 @@ router.get('/presence/pending', async (req, res, next) => {
        FROM presence_challenges pc JOIN attendance_sessions ss ON ss.id=pc.session_id
        JOIN class_assignments a ON a.id=ss.assignment_id JOIN subjects sub ON sub.id=a.subject_id
        JOIN classrooms c ON c.id=a.classroom_id
-       WHERE pc.student_id=$1 AND pc.status='PENDING' AND pc.expires_at>NOW() ORDER BY pc.issued_at`, [req.user.studentId],
+       WHERE pc.student_id=$1 AND pc.status='PENDING' AND pc.expires_at>NOW() AND ss.status='ACTIVE' ORDER BY pc.issued_at`, [req.user.studentId],
     );
     res.json({ challenges: rows });
   } catch (error) { next(error); }
@@ -217,6 +215,7 @@ router.post('/presence/:challengeId/challenge', async (req, res, next) => {
     const { rows } = await req.pool.query(
       `UPDATE presence_challenges SET nonce_hash=$1
        WHERE id=$2 AND student_id=$3 AND status='PENDING' AND expires_at>NOW()
+         AND EXISTS (SELECT 1 FROM attendance_sessions ss WHERE ss.id=presence_challenges.session_id AND ss.status='ACTIVE')
        RETURNING id,session_id,expires_at`, [sha256(nonce), req.params.challengeId, req.user.studentId],
     );
     if (!rows[0]) return result(res, 'EXPIRED', 'PRESENCE_CHALLENGE_EXPIRED', 'This presence request has expired.', {}, 410);
@@ -254,7 +253,7 @@ router.post('/presence/:challengeId/complete', async (req, res, next) => {
       return result(res, 'REVIEW_REQUIRED', 'DEVICE_SIGNATURE_INVALID', 'Your device could not be verified. Your teacher will review this attempt.');
     }
     const classroom = challenge;
-    const wifiOk = !challenge.wifi_required || await hasWifiAttestation(req.pool, nonce, req.user.studentId, challenge.session_id);
+    const wifiOk = !challenge.wifi_required || await hasWifiAttestation(client, nonce, req.user.studentId, challenge.session_id);
     const bluetoothOk = !challenge.bluetooth_required || Boolean(challenge.beacon_id && challenge.beacon_public_key
       && beaconAssertion?.beaconId === challenge.beacon_id
       && verifyBeaconAssertion(challenge.beacon_public_key, beaconAssertion, nonce, challenge.session_id, req.user.studentId));

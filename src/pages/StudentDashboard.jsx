@@ -48,7 +48,9 @@ export default function StudentDashboard({ user, onLogout }) {
     try { await scannerRef.current?.clear(); } catch (e) { setScannerError(e.message || 'Camera scanner could not be stopped cleanly.'); }
     setBusy(true); setError(''); setMessage(''); setLastResult(null);
     try {
-      const qr = JSON.parse(decoded);
+      let qr;
+      try { qr = JSON.parse(decoded); }
+      catch { throw new Error('This is not a valid classroom attendance QR code.'); }
       if (qr.v !== 1 || typeof qr.sessionId !== 'string' || typeof qr.token !== 'string') throw new Error('This is not a classroom attendance QR code.');
       const key = await loadDeviceKey(user.studentId);
       if (!device || !key?.privateKey) throw new Error('Register this personal device first. If it was replaced, ask an administrator to revoke the old device.');
@@ -116,7 +118,7 @@ export default function StudentDashboard({ user, onLogout }) {
     {lastResult.checks && <small>GPS: {lastResult.checks.location} · Wi-Fi: {lastResult.checks.wifi} · Bluetooth: {lastResult.checks.bluetooth}</small>}</div>;
 
   return <div className="app-shell"><Header user={user} onLogout={onLogout} /><main className="main-content">
-    <section className="welcome-row"><div><p className="eyebrow">STUDENT WORKSPACE</p><h2>Hello, {user.name}</h2><p className="welcome-copy">Attendance is recorded only after device, QR and configured classroom checks.</p></div><div className="live-indicator">Attendance {history.attendancePercentage}%</div></section>
+    <section className="welcome-row"><div><p className="eyebrow">STUDENT WORKSPACE</p><h2>Hello, {user.name}</h2><p className="welcome-copy">Attendance is recorded only after device, QR and configured classroom checks.</p></div><div className="live-indicator"><span />Attendance {history.attendancePercentage}%</div></section>
     {error && <div className="api-notice" role="alert">{error}</div>}{message && <p className="form-message" role="status">{message}</p>}
     <div className="student-grid">
       <section className="panel student-device"><p className="eyebrow">PERSONAL DEVICE</p><h2>{device ? 'Device registered' : 'Register your device'}</h2><p>{device ? `${device.device_label} · active since ${new Date(device.registered_at).toLocaleDateString()}` : 'One active device is allowed per student. The private signing key stays in this browser’s secure key store.'}</p>
@@ -129,7 +131,7 @@ export default function StudentDashboard({ user, onLogout }) {
         <div className="integration-note"><strong>Network and beacon checks</strong><span>School Wi-Fi must be attested by the campus controller. Bluetooth requires a compatible campus mobile integration. Without configured proximity evidence, attendance goes to teacher review.</span></div>
       </section>
       {challenges.length > 0 && <section className="panel presence-panel"><p className="eyebrow">PRESENCE CHECK</p><h2>Verify you are still in class</h2>{challenges.map((c) => <div className="presence-request" key={c.id}><span>{c.subject} · {c.classroom} · respond by {new Date(c.expires_at).toLocaleTimeString()}</span><button className="primary-button" disabled={busy} onClick={() => completePresence(c.id)}>Verify now</button></div>)}</section>}
-      <section className="panel student-history"><p className="eyebrow">ATTENDANCE HISTORY</p><h2>{history.attendancePercentage}% finalized attendance</h2><div className="table-wrap"><table><thead><tr><th>Date</th><th>Subject</th><th>Class</th><th>Status</th></tr></thead><tbody>{history.records.map((r) => <tr key={r.session_id}><td>{new Date(r.started_at).toLocaleDateString()}</td><td>{r.subject}</td><td>{r.label}</td><td>{r.finalized_at ? r.status : 'Pending finalization'}</td></tr>)}{history.records.length===0 && <tr><td colSpan="4" className="empty-cell">No attendance history yet.</td></tr>}</tbody></table></div></section>
+      <section className="panel student-history"><p className="eyebrow">ATTENDANCE HISTORY</p><h2>{history.attendancePercentage}% finalized attendance</h2><div className="table-wrap"><table><thead><tr><th>Date</th><th>Subject</th><th>Class</th><th>Status</th></tr></thead><tbody>{history.records.map((r) => <tr key={r.session_id}><td>{new Date(r.started_at).toLocaleDateString()}</td><td>{r.subject}</td><td>{r.label}</td><td>{r.finalized_at ? r.status.replaceAll('_', ' ') : 'Pending finalization'}</td></tr>)}{history.records.length===0 && <tr><td colSpan="4" className="empty-cell">No attendance history yet.</td></tr>}</tbody></table></div></section>
     </div>
     <footer className="page-footer"><span>Location is collected only during an attendance check</span><span>Contact your administrator to replace a lost device</span></footer>
   </main></div>;

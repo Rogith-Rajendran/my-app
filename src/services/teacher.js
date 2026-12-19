@@ -9,4 +9,5 @@ export const teacherApi = {
   close: (id) => request(`/api/teacher/sessions/${id}/close`, { method: 'POST' }),
   correct: (id, studentId, body) => request(`/api/teacher/sessions/${id}/records/${studentId}`, { method: 'PATCH', body: JSON.stringify(body) }),
   finalize: (id) => request(`/api/teacher/sessions/${id}/finalize`, { method: 'POST' }),
+  notifications: (id) => request(`/api/teacher/sessions/${id}/notifications`),
 };

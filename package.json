@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "start": "node server/index.js",
     "server": "node server/index.js",
     "db:start": "powershell -NoProfile -ExecutionPolicy Bypass -File server/database.ps1 start",
     "db:create": "powershell -NoProfile -ExecutionPolicy Bypass -File server/database.ps1 create",

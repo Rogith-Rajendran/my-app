@@ -18,8 +18,13 @@ router.get('/', async (req, res, next) => {
 router.post('/', async (req, res, next) => {
   const { registerNumber, name, department, year, email = null, parentEmail = null } = req.body ?? {};
   const values = [registerNumber, name, department, year].map((value) => typeof value === 'string' ? value.trim() : '');
-  const validEmail = (value) => value == null || value === '' || typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;
-  if (values.some((value) => !value) || !['1st Year','2nd Year','3rd Year','4th Year'].includes(values[3]) || !validEmail(email) || !validEmail(parentEmail)) {
+  const normalizedEmail = typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : null;
+  const normalizedParentEmail = typeof parentEmail === 'string' && parentEmail.trim() ? parentEmail.trim().toLowerCase() : null;
+  const validEmail = (value) => value === null || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 254;
+  if (values.some((value) => !value) || values[0].length > 50 || values[1].length > 160 || values[2].length > 120
+    || !['1st Year','2nd Year','3rd Year','4th Year'].includes(values[3])
+    || (email != null && typeof email !== 'string') || (parentEmail != null && typeof parentEmail !== 'string')
+    || !validEmail(normalizedEmail) || !validEmail(normalizedParentEmail)) {
     return res.status(400).json({ error: 'Name, register number, department, valid year and valid optional email addresses are required.' });
   }
   try {
@@ -27,7 +32,7 @@ router.post('/', async (req, res, next) => {
       `INSERT INTO students(register_number,name,department,year,email,parent_email)
        VALUES($1,$2,$3,$4,$5,$6)
        RETURNING id,register_number,name,department,year,attendance,email,parent_email`,
-      [...values, email ? email.trim().toLowerCase() : null, parentEmail ? parentEmail.trim().toLowerCase() : null],
+      [...values, normalizedEmail, normalizedParentEmail],
     );
     await audit(req.pool, req.user.sub, 'STUDENT_CREATED', 'STUDENT', rows[0].id);
     res.status(201).json(serializeStudent(rows[0]));
@@ -52,15 +57,26 @@ router.patch('/:id/attendance', async (req, res, next) => {
 });
 
 router.delete('/:id', async (req, res, next) => {
+  const client = await req.pool.connect();
   try {
-    const { rows } = await req.pool.query(
+    await client.query('BEGIN');
+    const { rows } = await client.query(
       'UPDATE students SET is_active=FALSE WHERE id=$1 AND is_active=TRUE RETURNING id', [req.params.id],
     );
-    if (!rows[0]) return res.status(404).json({ error: 'Student not found.' });
-    await req.pool.query('UPDATE users SET is_active=FALSE,updated_at=NOW() WHERE student_id=$1', [req.params.id]);
-    await audit(req.pool, req.user.sub, 'STUDENT_DEACTIVATED', 'STUDENT', rows[0].id);
+    if (!rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Student not found.' });
+    }
+    await client.query('UPDATE users SET is_active=FALSE,updated_at=NOW() WHERE student_id=$1', [req.params.id]);
+    await audit(client, req.user.sub, 'STUDENT_DEACTIVATED', 'STUDENT', rows[0].id);
+    await client.query('COMMIT');
     res.status(204).end();
-  } catch (error) { next(error); }
+  } catch (error) {
+    await client.query('ROLLBACK');
+    next(error);
+  } finally {
+    client.release();
+  }
 });
 
 export default router;

@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import express from 'express';
-import pg from 'pg';
+import { createPool } from './db.js';
 import { runMigrations } from './migrate.js';
 import { authenticate, allowRoles } from './middleware/auth.js';
 import { rateLimit } from './middleware/rateLimit.js';
@@ -12,9 +12,14 @@ import teacherRoutes from './routes/sessions.js';
 import integrationRoutes from './routes/integrations.js';
 import { startBackgroundWorkers } from './services/presenceWorker.js';
 
-const { Pool } = pg;
 const app = express();
 const port = Number(process.env.PORT || 3001);
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGIN || '')
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean),
+);
 
 if (!process.env.DATABASE_URL) {
   console.error('DATABASE_URL is missing. Copy .env.example to .env and set your PostgreSQL connection string.');
@@ -29,13 +34,23 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
   process.exit(1);
 }
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 10, idleTimeoutMillis: 30_000, connectionTimeoutMillis: 5_000 });
+const pool = createPool();
+pool.on('error', (error) => console.error('Unexpected PostgreSQL pool error:', error.message));
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
+  const origin = req.get('origin');
+  if (origin && allowedOrigins.has(origin.replace(/\/+$/, ''))) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,PUT,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+    res.setHeader('Vary', 'Origin');
+  }
+  if (req.method === 'OPTIONS') return res.status(204).end();
   req.pool = pool;
   next();
 });
@@ -54,7 +69,7 @@ app.get('/api/health', async (_req, res) => {
   }
 });
 
-app.use('/api/auth/login', rateLimit({ keyPrefix: 'login', windowMs: 15 * 60_000, max: 8 }));
+app.use('/api/auth/login', rateLimit({ keyPrefix: 'login', windowMs: 15 * 60_000, max: 8, skipSuccessfulRequests: true }));
 app.use('/api/auth', authRoutes);
 app.use('/api/integrations', integrationRoutes);
 app.use('/api/admin', authenticate, allowRoles('ADMIN'), adminRoutes);
@@ -67,13 +82,17 @@ app.use((error, _req, res, _next) => {
   console.error('API request failed:', error.message);
   if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Request body must be valid JSON.' });
   if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large.' });
+  if (error.code === '22P02') return res.status(400).json({ error: 'Invalid identifier or input format.' });
+  if (error.code === '22001') return res.status(400).json({ error: 'One or more fields exceed the maximum allowed length.' });
+  if (error.code === '23514') return res.status(400).json({ error: 'One or more values violate validation rules.' });
   res.status(500).json({ error: 'Something went wrong while accessing attendance data.' });
 });
 
 let server;
+let stopWorkers;
 async function start() {
   await runMigrations(pool);
-  startBackgroundWorkers(pool);
+  stopWorkers = startBackgroundWorkers(pool);
   server = app.listen(port, '0.0.0.0', () => console.log(`Attendance API listening on port ${port}`));
   server.on('error', (error) => {
     if (error.code === 'EADDRINUSE') console.error(`Port ${port} is already in use. Stop the other API process or configure PORT.`);
@@ -83,6 +102,7 @@ async function start() {
 }
 
 async function shutdown() {
+  if (stopWorkers) stopWorkers();
   if (server) await new Promise((resolve) => server.close(resolve));
   await pool.end();
 }

@@ -1,5 +1,5 @@
 function initials(name) {
-  return name.split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase();
+  return String(name ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase() || '?';
 }
 
 export default function AttendanceTable({ students, search, onSearch, filter, onFilter, onAttendance, onDelete }) {

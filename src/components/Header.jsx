@@ -15,7 +15,7 @@ export default function Header({ user, onLogout }) {
           <span />
         </div>
         <div>
-          <p className="eyebrow">CAMPUS ADMIN</p>
+          <p className="eyebrow">{user?.role ? `CAMPUS ${user.role}` : 'CAMPUS ATTENDANCE'}</p>
           <h1>Student Attendance Management</h1>
         </div>
       </div>

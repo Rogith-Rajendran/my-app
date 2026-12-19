@@ -26,7 +26,7 @@ router.post('/wifi/attest', rateLimit({ keyPrefix: 'wifi-attestation', windowMs:
     );
     if (!challenge.rowCount) return res.status(410).json({ success: false, status: 'EXPIRED', reason: 'CHALLENGE_EXPIRED', message: 'The network verification challenge expired.' });
     const { rows } = await req.pool.query(
-      `SELECT a.id AS session_id,c.id AS classroom_id,n.network_identity
+      `SELECT ss.id AS session_id,c.id AS classroom_id,n.network_identity
        FROM attendance_sessions ss JOIN class_assignments a ON a.id=ss.assignment_id
        JOIN classrooms c ON c.id=a.classroom_id JOIN classroom_networks n ON n.classroom_id=c.id AND n.is_active
        WHERE ss.id=$1 AND ss.status='ACTIVE' AND c.wifi_required=TRUE AND n.network_identity=$2`,

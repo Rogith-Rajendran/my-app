@@ -32,6 +32,13 @@ router.post('/users', async (req, res, next) => {
   const client = await req.pool.connect();
   try {
     await client.query('BEGIN');
+    if (role === 'STUDENT') {
+      const activeStudent = await client.query('SELECT 1 FROM students WHERE id=$1 AND is_active=TRUE', [studentId]);
+      if (!activeStudent.rowCount) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Select an active student record from the roster.' });
+      }
+    }
     const passwordHash = await hashPassword(password);
     const { rows } = await client.query(
       `INSERT INTO users(email,name,password_hash,role,student_id) VALUES($1,$2,$3,$4,$5)
@@ -51,22 +58,29 @@ router.post('/users', async (req, res, next) => {
 
 router.post('/classrooms', async (req, res, next) => {
   const { name, building = '', latitude, longitude, radiusMeters = 30, maxGpsAccuracyMeters = 50, bluetoothRequired = false, beaconId = null, beaconPublicKey = null } = req.body ?? {};
-  const coordinatesValid = latitude == null && longitude == null
-    || Number.isFinite(Number(latitude)) && Number.isFinite(Number(longitude)) && Math.abs(Number(latitude)) <= 90 && Math.abs(Number(longitude)) <= 180;
-  if (typeof name !== 'string' || !name.trim() || !coordinatesValid || !Number.isInteger(Number(radiusMeters)) || Number(radiusMeters) < 5 || Number(radiusMeters) > 500
-    || !Number.isInteger(Number(maxGpsAccuracyMeters)) || Number(maxGpsAccuracyMeters) < 5 || Number(maxGpsAccuracyMeters) > 500
-    || Boolean(bluetoothRequired) && (!beaconId || !beaconPublicKey)) {
-    return res.status(400).json({ error: 'Provide a classroom name, valid coordinates, and a radius between 5 and 500 metres.' });
+  const parseCoord = (value) => (value == null || value === '' ? null : Number(value));
+  const lat = parseCoord(latitude);
+  const lon = parseCoord(longitude);
+  const radius = radiusMeters == null || radiusMeters === '' ? NaN : Number(radiusMeters);
+  const maxAccuracy = maxGpsAccuracyMeters == null || maxGpsAccuracyMeters === '' ? NaN : Number(maxGpsAccuracyMeters);
+  const normalizedBeaconId = typeof beaconId === 'string' && beaconId.trim() ? beaconId.trim() : null;
+  const normalizedBeaconKey = typeof beaconPublicKey === 'string' && beaconPublicKey.trim() ? beaconPublicKey.trim() : null;
+  const coordinatesValid = (lat === null && lon === null)
+    || (lat !== null && lon !== null && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180);
+  if (typeof name !== 'string' || !name.trim() || !coordinatesValid || !Number.isInteger(radius) || radius < 5 || radius > 500
+    || !Number.isInteger(maxAccuracy) || maxAccuracy < 5 || maxAccuracy > 500
+    || Boolean(bluetoothRequired) && (!normalizedBeaconId || !normalizedBeaconKey)) {
+    return res.status(400).json({ error: 'Provide a classroom name, both latitude and longitude (or leave both blank), and a radius between 5 and 500 metres.' });
   }
-  if (beaconPublicKey) {
-    try { createPublicKey(beaconPublicKey); }
+  if (normalizedBeaconKey) {
+    try { createPublicKey(normalizedBeaconKey); }
     catch { return res.status(400).json({ error: 'Beacon public key must be a valid PEM public key.' }); }
   }
   try {
     const { rows } = await req.pool.query(
       `INSERT INTO classrooms(name,building,latitude,longitude,radius_meters,max_gps_accuracy_meters,bluetooth_required,beacon_id,beacon_public_key)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,name,building,latitude,longitude,radius_meters`,
-      [name.trim(), String(building).slice(0, 120), latitude == null ? null : Number(latitude), longitude == null ? null : Number(longitude), Number(radiusMeters), Number(maxGpsAccuracyMeters), Boolean(bluetoothRequired), beaconId, beaconPublicKey],
+      [name.trim(), String(building).slice(0, 120), lat, lon, radius, maxAccuracy, Boolean(bluetoothRequired), normalizedBeaconId, normalizedBeaconKey],
     );
     await audit(req.pool, req.user.sub, 'CLASSROOM_CREATED', 'CLASSROOM', rows[0].id);
     res.status(201).json({ classroom: rows[0] });
@@ -118,12 +132,23 @@ router.post('/assignments', async (req, res, next) => {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'Select an active teacher account, classroom and subject.' });
     }
+    const uniqueStudentIds = [...new Set(studentIds)];
+    if (uniqueStudentIds.length) {
+      const activeRoster = await client.query(
+        'SELECT count(*)::int AS count FROM students WHERE id=ANY($1::uuid[]) AND is_active=TRUE',
+        [uniqueStudentIds],
+      );
+      if (activeRoster.rows[0].count !== uniqueStudentIds.length) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Every enrolled student must be an active roster record.' });
+      }
+    }
     const { rows } = await client.query(
       `INSERT INTO class_assignments(teacher_id,subject_id,classroom_id,label) VALUES($1,$2,$3,$4) RETURNING id`,
       [teacherId, subjectId, classroomId, label.trim()],
     );
-    for (const studentId of [...new Set(studentIds)]) await client.query('INSERT INTO class_enrollments(assignment_id,student_id) VALUES($1,$2)', [rows[0].id, studentId]);
-    await audit(client, req.user.sub, 'CLASS_ASSIGNMENT_CREATED', 'CLASS_ASSIGNMENT', rows[0].id, { enrolledCount: new Set(studentIds).size });
+    for (const studentId of uniqueStudentIds) await client.query('INSERT INTO class_enrollments(assignment_id,student_id) VALUES($1,$2)', [rows[0].id, studentId]);
+    await audit(client, req.user.sub, 'CLASS_ASSIGNMENT_CREATED', 'CLASS_ASSIGNMENT', rows[0].id, { enrolledCount: uniqueStudentIds.length });
     await client.query('COMMIT');
     res.status(201).json({ id: rows[0].id });
   } catch (error) {
@@ -135,11 +160,11 @@ router.post('/assignments', async (req, res, next) => {
 });
 
 router.patch('/students/:studentId/contact', async (req, res, next) => {
-  const email = req.body?.email == null ? null : String(req.body.email).trim().toLowerCase();
-  const parentEmail = req.body?.parentEmail == null ? null : String(req.body.parentEmail).trim().toLowerCase();
+  const email = typeof req.body?.email === 'string' && req.body.email.trim() ? req.body.email.trim().toLowerCase() : null;
+  const parentEmail = typeof req.body?.parentEmail === 'string' && req.body.parentEmail.trim() ? req.body.parentEmail.trim().toLowerCase() : null;
   if (email && !validEmail(email) || parentEmail && !validEmail(parentEmail)) return res.status(400).json({ error: 'Enter valid student and parent email addresses.' });
   try {
-    const { rows } = await req.pool.query('UPDATE students SET email=$1,parent_email=$2 WHERE id=$3 RETURNING id,email,parent_email', [email, parentEmail, req.params.studentId]);
+    const { rows } = await req.pool.query('UPDATE students SET email=$1,parent_email=$2 WHERE id=$3 AND is_active=TRUE RETURNING id,email,parent_email', [email, parentEmail, req.params.studentId]);
     if (!rows[0]) return res.status(404).json({ error: 'Student not found.' });
     await audit(req.pool, req.user.sub, 'STUDENT_CONTACT_UPDATED', 'STUDENT', rows[0].id);
     res.json(rows[0]);

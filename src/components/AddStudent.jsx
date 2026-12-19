@@ -5,6 +5,7 @@ const initialForm = { name: '', registerNumber: '', department: '', year: '', em
 export default function AddStudent({ onAdd }) {
   const [form, setForm] = useState(initialForm);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
 
   function update(event) {
     const { name, value } = event.target;
@@ -26,11 +27,14 @@ export default function AddStudent({ onAdd }) {
       setError('Complete the name, register number, department, and year fields.');
       return;
     }
+    setBusy(true);
     try {
       await onAdd(student);
     } catch (submitError) {
       setError(submitError.message || 'Could not add this student.');
       return;
+    } finally {
+      setBusy(false);
     }
     setForm(initialForm);
     setError('');
@@ -74,7 +78,7 @@ export default function AddStudent({ onAdd }) {
         </div>
         <div className="form-footer">
           <p className={`form-message ${error ? 'error' : ''}`} role="status">{error || 'Student details are stored securely in PostgreSQL.'}</p>
-          <button className="primary-button" type="submit"><span aria-hidden="true">＋</span> Add student</button>
+          <button className="primary-button" type="submit" disabled={busy}><span aria-hidden="true">＋</span> {busy ? 'Adding…' : 'Add student'}</button>
         </div>
       </form>
     </section>

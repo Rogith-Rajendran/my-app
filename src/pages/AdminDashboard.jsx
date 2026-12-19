@@ -52,6 +52,9 @@ export default function AdminDashboard({ user, onLogout }) {
     } catch (error) { setApiError(error.message); }
   }
   async function deleteStudent(id) {
+    const target = students.find((student) => student.id === id);
+    const label = target ? `${target.name} (${target.registerNumber})` : 'this student';
+    if (!window.confirm(`Deactivate ${label}? Historical attendance records will be preserved.`)) return;
     try {
       await studentsApi.remove(id);
       setStudents((current) => current.filter((student) => student.id !== id));
@@ -63,11 +66,12 @@ export default function AdminDashboard({ user, onLogout }) {
       const { reports } = await adminApi.reports();
       const columns = ['started_at','label','subject_code','subject','classroom','total','present','absent','review','finalized_at'];
       const csv = [columns.join(','), ...reports.map((row) => columns.map((key) => `"${String(row[key] ?? '').replaceAll('"','""')}"`).join(','))].join('\r\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      link.href = url;
       link.download = 'attendance-report.csv';
       link.click();
-      URL.revokeObjectURL(link.href);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       setReportMessage('Report downloaded.');
     } catch (error) { setReportMessage(error.message); }
   }

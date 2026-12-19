@@ -5,6 +5,7 @@ const blankCatalog = { teachers: [], classrooms: [], subjects: [], assignments: 
 
 export default function AdminSetup({ students, onChanged }) {
   const [catalog, setCatalog] = useState(blankCatalog);
+  const [selectedRole, setSelectedRole] = useState('TEACHER');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
@@ -15,45 +16,63 @@ export default function AdminSetup({ students, onChanged }) {
   useEffect(() => { refresh().catch((e) => setError(e.message)); }, []);
   async function run(action, done) {
     setError(''); setMessage('');
-    try { await action(); await refresh(); await onChanged?.(); setMessage(done); }
-    catch (e) { setError(e.message); }
+    try { await action(); await refresh(); await onChanged?.(); setMessage(done); return true; }
+    catch (e) { setError(e.message); return false; }
   }
   async function createUser(event) {
     event.preventDefault();
     const element = event.currentTarget;
     const form = new FormData(element);
     const role = form.get('role');
-    const user = { name: form.get('name'), email: form.get('email'), password: form.get('password'), role };
+    const user = { name: String(form.get('name') ?? '').trim(), email: String(form.get('email') ?? '').trim(), password: form.get('password'), role };
     if (role === 'STUDENT') user.studentId = form.get('studentId');
-    await run(() => adminApi.createUser(user), 'Account created. Share the initial password securely with its owner.');
-    element.reset();
+    const ok = await run(() => adminApi.createUser(user), 'Account created. Share the initial password securely with its owner.');
+    if (ok) { element.reset(); setSelectedRole('TEACHER'); }
   }
   async function createClassroom(event) {
     event.preventDefault();
     const element = event.currentTarget;
     const f = new FormData(element);
-    const number = (key) => f.get(key) === '' ? null : Number(f.get(key));
-    await run(() => adminApi.createClassroom({ name: f.get('name'), building: f.get('building'), latitude: number('latitude'), longitude: number('longitude'), radiusMeters: number('radius') || 30,
-      bluetoothRequired: f.get('beaconRequired') === 'on', beaconId: f.get('beaconId') || null, beaconPublicKey: f.get('beaconPublicKey') || null }), 'Classroom saved.');
-    element.reset();
+    const number = (key) => { const v = f.get(key); return v === '' || v == null ? null : Number(v); };
+    const latitude = number('latitude');
+    const longitude = number('longitude');
+    if ((latitude === null) !== (longitude === null)) {
+      setMessage('');
+      setError('Enter both latitude and longitude, or leave both blank.');
+      return;
+    }
+    const ok = await run(() => adminApi.createClassroom({
+      name: String(f.get('name') ?? '').trim(),
+      building: String(f.get('building') ?? '').trim(),
+      latitude,
+      longitude,
+      radiusMeters: number('radius') ?? 30,
+      bluetoothRequired: f.get('beaconRequired') === 'on',
+      beaconId: String(f.get('beaconId') ?? '').trim() || null,
+      beaconPublicKey: String(f.get('beaconPublicKey') ?? '').trim() || null,
+    }), 'Classroom saved.');
+    if (ok) element.reset();
   }
   async function createSubject(event) {
     event.preventDefault(); const element = event.currentTarget; const f = new FormData(element);
-    await run(() => adminApi.createSubject({ code: f.get('code'), name: f.get('name') }), 'Subject saved.'); element.reset();
+    const ok = await run(() => adminApi.createSubject({ code: String(f.get('code') ?? '').trim(), name: String(f.get('name') ?? '').trim() }), 'Subject saved.');
+    if (ok) element.reset();
   }
   async function addNetwork(event) {
     event.preventDefault(); const element = event.currentTarget; const f = new FormData(element);
-    await run(() => adminApi.addNetwork(f.get('classroomId'), { networkIdentity: f.get('networkIdentity'), displayName: f.get('displayName') }), 'Network identity saved. Controller integration is required.'); element.reset();
+    const ok = await run(() => adminApi.addNetwork(f.get('classroomId'), { networkIdentity: String(f.get('networkIdentity') ?? '').trim(), displayName: String(f.get('displayName') ?? '').trim() }), 'Network identity saved. Controller integration is required.');
+    if (ok) element.reset();
   }
   async function createAssignment(event) {
     event.preventDefault(); const element = event.currentTarget; const f = new FormData(element);
     const studentIds = [...element.querySelectorAll('input[name="studentIds"]:checked')].map((input) => input.value);
-    await run(() => adminApi.createAssignment({ teacherId: f.get('teacherId'), classroomId: f.get('classroomId'), subjectId: f.get('subjectId'), label: f.get('label'), studentIds }), 'Class assignment created.');
-    element.reset();
+    const ok = await run(() => adminApi.createAssignment({ teacherId: f.get('teacherId'), classroomId: f.get('classroomId'), subjectId: f.get('subjectId'), label: String(f.get('label') ?? '').trim(), studentIds }), 'Class assignment created.');
+    if (ok) element.reset();
   }
   async function updateContacts(event) {
-    event.preventDefault(); const f = new FormData(event.currentTarget);
-    await run(() => adminApi.updateContacts(f.get('studentId'), { email: f.get('email') || null, parentEmail: f.get('parentEmail') || null }), 'Student and parent contacts saved.');
+    event.preventDefault(); const element = event.currentTarget; const f = new FormData(element);
+    const ok = await run(() => adminApi.updateContacts(f.get('studentId'), { email: String(f.get('email') ?? '').trim() || null, parentEmail: String(f.get('parentEmail') ?? '').trim() || null }), 'Student and parent contacts saved.');
+    if (ok) element.reset();
   }
 
   return (
@@ -62,11 +81,11 @@ export default function AdminSetup({ students, onChanged }) {
       {error && <p className="setup-message error" role="alert">{error}</p>}{message && <p className="setup-message" role="status">{message}</p>}
       <div className="setup-grid">
         <form className="setup-card" onSubmit={createUser}><h3>Create account</h3>
-          <label className="field"><span>Role</span><select name="role" defaultValue="TEACHER"><option value="TEACHER">Teacher</option><option value="STUDENT">Student</option></select></label>
+          <label className="field"><span>Role</span><select name="role" value={selectedRole} onChange={(e) => setSelectedRole(e.target.value)}><option value="TEACHER">Teacher</option><option value="STUDENT">Student</option></select></label>
           <label className="field"><span>Name</span><input name="name" required maxLength="160" /></label>
           <label className="field"><span>Email</span><input type="email" name="email" required /></label>
           <label className="field"><span>Initial password (12+ characters)</span><input type="password" name="password" minLength="12" required autoComplete="new-password" /></label>
-          <label className="field"><span>Link student roster record (student accounts)</span><select name="studentId"><option value="">Select student</option>{students.map((s) => <option key={s.id} value={s.id}>{s.registerNumber} · {s.name}</option>)}</select></label>
+          {selectedRole === 'STUDENT' && <label className="field"><span>Link student roster record</span><select name="studentId" required><option value="">Select student</option>{students.map((s) => <option key={s.id} value={s.id}>{s.registerNumber} · {s.name}</option>)}</select></label>}
           <button className="primary-button">Create account</button>
         </form>
         <form className="setup-card" onSubmit={createClassroom}><h3>Register classroom</h3>

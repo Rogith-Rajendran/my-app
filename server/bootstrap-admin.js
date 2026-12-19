@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import pg from 'pg';
+import { createPool } from './db.js';
 import { hashPassword } from './security/crypto.js';
 import { runMigrations } from './migrate.js';
 
@@ -10,7 +10,7 @@ if (!process.env.DATABASE_URL || !email || !password || password.length < 12) {
   process.stderr.write('Set DATABASE_URL, ADMIN_BOOTSTRAP_EMAIL, and ADMIN_BOOTSTRAP_PASSWORD (12+ characters) before bootstrapping.\n');
   process.exit(1);
 }
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+const pool = createPool();
 try {
   await runMigrations(pool);
   const hash = await hashPassword(password);
@@ -24,3 +24,4 @@ try {
   process.stderr.write(`Administrator bootstrap failed: ${error.message}\n`);
   process.exitCode = 1;
 } finally { await pool.end(); }
+
